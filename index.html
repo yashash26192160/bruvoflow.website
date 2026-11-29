@@ -73,6 +73,7 @@
     box-sizing: border-box;
     margin: 0;
     padding: 0;
+    -webkit-tap-highlight-color: transparent;
   }
 
   html {
@@ -82,6 +83,30 @@
     color: var(--ink-navy);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [role="button"],
+  [tabindex] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  .nav-link,
+  .mobile-nav-link,
+  .pill-word {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  a:focus:not(:focus-visible),
+  button:focus:not(:focus-visible),
+  [tabindex]:focus:not(:focus-visible) {
+    outline: none;
   }
 
   body {
@@ -2324,6 +2349,13 @@
     max-width: 360px;
   }
 
+  .modal-done-btn {
+    margin-top: 22px;
+    width: auto;
+    min-width: 164px;
+    padding: 12px 28px;
+  }
+
   /* ==========================================================================
      FOOTER (Minimal)
      ========================================================================== */
@@ -3543,7 +3575,7 @@
       <form id="clinicContactForm">
         <div class="form-field">
           <label for="clinicName">Clinic or Hospital Name</label>
-          <input type="text" id="clinicName" placeholder="e.g. Sahyadri Family Clinic" required>
+          <input type="text" id="clinicName" placeholder="Enter clinic's name" required>
         </div>
 
         <div class="form-row-2">
@@ -3611,6 +3643,9 @@
         <p class="success-desc" id="modalSuccessDesc">
           Thank you! Our Bruvo Labs team will reach out shortly.
         </p>
+        <button type="button" class="btn-glass-primary modal-done-btn" id="modalDoneBtn">
+          Close
+        </button>
       </div>
     </div>
   </div>
@@ -4371,6 +4406,7 @@
   function initContactModal() {
     const openBtn = document.getElementById('openContactModalBtn');
     const closeBtn = document.getElementById('closeContactModalBtn');
+    const doneBtn = document.getElementById('modalDoneBtn');
     const modal = document.getElementById('contactModal');
     const modalCard = document.getElementById('modalGlassCard');
     const form = document.getElementById('clinicContactForm');
@@ -4383,7 +4419,6 @@
     const successDesc = document.getElementById('modalSuccessDesc');
     const modalLangChips = Array.from(document.querySelectorAll('#modalLangChips .modal-lang-chip'));
 
-    let submitCloseTimer = null;
     let resetModalTimer = null;
 
     modalLangChips.forEach((chip) => {
@@ -4453,7 +4488,6 @@
     }
 
     function openModal() {
-      clearTimeout(submitCloseTimer);
       clearTimeout(resetModalTimer);
       resetModalFormState();
       modal.classList.remove('is-closing');
@@ -4465,7 +4499,6 @@
     }
 
     function closeModal(animated = false) {
-      clearTimeout(submitCloseTimer);
       clearTimeout(resetModalTimer);
 
       if (animated) {
@@ -4487,6 +4520,7 @@
 
     openBtn.addEventListener('click', openModal);
     if (closeBtn) closeBtn.addEventListener('click', () => closeModal(true));
+    if (doneBtn) doneBtn.addEventListener('click', () => closeModal(true));
 
     modal.addEventListener('click', (e) => {
       if (e.target === modal) closeModal(true);
@@ -4511,10 +4545,6 @@
         }
         if (modalCard) modalCard.classList.add('is-submitted');
         if (successState) successState.setAttribute('aria-hidden', 'false');
-
-        submitCloseTimer = setTimeout(() => {
-          closeModal(true);
-        }, 1550);
       });
     }
   }
