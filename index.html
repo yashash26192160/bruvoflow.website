@@ -2257,6 +2257,29 @@
     box-shadow: 0 16px 34px rgba(21, 62, 141, 0.34);
   }
 
+  .btn-glass-primary:disabled {
+    opacity: 0.72;
+    cursor: wait;
+    transform: none;
+    box-shadow: 0 12px 26px rgba(21, 62, 141, 0.2);
+  }
+
+  .form-error-banner {
+    margin: 0 0 14px;
+    padding: 10px 13px;
+    border-radius: 12px;
+    border: 1px solid rgba(220, 38, 38, 0.25);
+    background: rgba(254, 242, 242, 0.92);
+    color: #b91c1c;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.45;
+  }
+
+  .form-error-banner.is-hidden {
+    display: none;
+  }
+
   /* Modal Submitted State Animation */
   .modal-success-state {
     display: none;
@@ -3626,6 +3649,8 @@
           <input type="text" id="contactInfo" placeholder="doctor@clinic.in or +91 98..." required>
         </div>
 
+        <p class="form-error-banner is-hidden" id="contactFormError" role="alert" aria-live="assertive"></p>
+
         <button type="submit" class="btn-glass-primary" id="contactSubmitBtn">
           Request Clinic Walkthrough
         </button>
@@ -3664,6 +3689,7 @@
     </div>
   </footer>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
   <script>
   /**
    * BruvoFlow / Bruvo Labs — Interactive Experience
@@ -4403,6 +4429,68 @@
     'West Bengal': ['Alipurduar', 'Bankura', 'Birbhum', 'Cooch Behar', 'Dakshin Dinajpur', 'Darjeeling', 'Hooghly', 'Howrah', 'Jalpaiguri', 'Jhargram', 'Kalimpong', 'Kolkata', 'Malda', 'Murshidabad', 'Nadia', 'North 24 Parganas', 'Paschim Bardhaman', 'Paschim Medinipur', 'Purba Bardhaman', 'Purba Medinipur', 'Purulia', 'South 24 Parganas', 'Uttar Dinajpur']
   };
 
+  const SUPABASE_URL = 'https://vksoxiyeowxxgyhacnwc.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_tcFv7ydwo4u9Ywx1FstdMw_vvw4yRRZ';
+  let supabaseClientInstance = null;
+
+  function getSupabaseClient() {
+    if (supabaseClientInstance) return supabaseClientInstance;
+    if (window.supabase && typeof window.supabase.createClient === 'function') {
+      supabaseClientInstance = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false
+        }
+      });
+    }
+    return supabaseClientInstance;
+  }
+
+  async function submitClinicWalkthroughRequest(payload) {
+    const client = getSupabaseClient();
+    if (client) {
+      const { error } = await client
+        .from('clinic_walkthrough_requests')
+        .insert(payload);
+
+      if (error) {
+        throw new Error(error.message || 'Unable to submit your request.');
+      }
+      return;
+    }
+
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/clinic_walkthrough_requests`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal'
+      },
+      body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+      let errMsg = `Request failed (${response.status})`;
+      try {
+        const errBody = await response.json();
+        if (errBody && errBody.message) errMsg = errBody.message;
+      } catch (_) {
+        // Ignore parse error when error response is non-JSON
+      }
+      throw new Error(errMsg);
+    }
+  }
+
+  function isValidContactInfo(value) {
+    if (value.length < 5 || value.length > 160) return false;
+    if (value.includes('@')) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+    }
+    const digitCount = (value.match(/\d/g) || []).length;
+    return digitCount >= 7;
+  }
+
   function initContactModal() {
     const openBtn = document.getElementById('openContactModalBtn');
     const closeBtn = document.getElementById('closeContactModalBtn');
@@ -4415,15 +4503,33 @@
     const specialtySelect = document.getElementById('clinicSpecialty');
     const otherField = document.getElementById('otherSpecialtyField');
     const otherInput = document.getElementById('otherSpecialtyInput');
+    const submitBtn = document.getElementById('contactSubmitBtn');
+    const formErrorEl = document.getElementById('contactFormError');
     const successState = document.getElementById('modalSuccessState');
     const successDesc = document.getElementById('modalSuccessDesc');
     const modalLangChips = Array.from(document.querySelectorAll('#modalLangChips .modal-lang-chip'));
+    const defaultSubmitLabel = submitBtn ? submitBtn.textContent.trim() : 'Request Clinic Walkthrough';
 
     let resetModalTimer = null;
+    let isSubmitting = false;
+    let modalSessionSeq = 0;
+
+    function showFormError(message) {
+      if (!formErrorEl) return;
+      formErrorEl.textContent = message;
+      formErrorEl.classList.remove('is-hidden');
+    }
+
+    function clearFormError() {
+      if (!formErrorEl) return;
+      formErrorEl.textContent = '';
+      formErrorEl.classList.add('is-hidden');
+    }
 
     modalLangChips.forEach((chip) => {
       chip.addEventListener('click', () => {
         chip.classList.toggle('is-selected');
+        clearFormError();
       });
     });
 
@@ -4436,6 +4542,7 @@
       });
 
       stateSelect.addEventListener('change', () => {
+        clearFormError();
         const districts = INDIA_STATES_DISTRICTS[stateSelect.value] || [];
         districtSelect.innerHTML = '';
 
@@ -4459,6 +4566,7 @@
 
     if (specialtySelect && otherField && otherInput) {
       specialtySelect.addEventListener('change', () => {
+        clearFormError();
         const isOther = specialtySelect.value === 'other';
         otherField.classList.toggle('is-hidden', !isOther);
         otherInput.required = isOther;
@@ -4473,7 +4581,13 @@
     if (!openBtn || !modal) return;
 
     function resetModalFormState() {
+      isSubmitting = false;
+      clearFormError();
       if (form) form.reset();
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = defaultSubmitLabel;
+      }
       if (modalCard) modalCard.classList.remove('is-submitted');
       if (successState) successState.setAttribute('aria-hidden', 'true');
       if (otherField && otherInput) {
@@ -4485,9 +4599,13 @@
         districtSelect.innerHTML = '<option value="" disabled selected>Select state first</option>';
         districtSelect.disabled = true;
       }
+      modalLangChips.forEach((chip) => {
+        chip.classList.toggle('is-selected', chip.dataset.lang === 'English' || chip.dataset.lang === 'Kannada');
+      });
     }
 
     function openModal() {
+      modalSessionSeq += 1;
       clearTimeout(resetModalTimer);
       resetModalFormState();
       modal.classList.remove('is-closing');
@@ -4499,6 +4617,7 @@
     }
 
     function closeModal(animated = false) {
+      modalSessionSeq += 1;
       clearTimeout(resetModalTimer);
 
       if (animated) {
@@ -4533,18 +4652,90 @@
     });
 
     if (form) {
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const clinicName = document.getElementById('clinicName')?.value.trim() || 'your clinic';
-        const selectedDistrict = districtSelect?.value || '';
-        const selectedState = stateSelect?.value || '';
-        const locationText = selectedDistrict && selectedState ? ` (${selectedDistrict}, ${selectedState})` : '';
+      form.querySelectorAll('input, select').forEach((field) => {
+        field.addEventListener('input', clearFormError);
+        field.addEventListener('change', clearFormError);
+      });
 
-        if (successDesc) {
-          successDesc.textContent = `Thank you! Our Bruvo Labs team will reach out shortly for ${clinicName}${locationText}.`;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (isSubmitting) return;
+
+        clearFormError();
+
+        const clinicName = document.getElementById('clinicName')?.value.trim() || '';
+        const selectedState = stateSelect?.value || '';
+        const selectedDistrict = districtSelect?.value || '';
+        const selectedSpecialty = specialtySelect?.value || '';
+        const otherSpecialty = selectedSpecialty === 'other' ? (otherInput?.value.trim() || '') : null;
+        const selectedLanguages = modalLangChips
+          .filter((chip) => chip.classList.contains('is-selected'))
+          .map((chip) => chip.dataset.lang)
+          .filter(Boolean);
+        const contactInfo = document.getElementById('contactInfo')?.value.trim() || '';
+
+        if (clinicName.length < 2 || clinicName.length > 160) {
+          showFormError('Please enter your clinic or hospital name (at least 2 characters).');
+          return;
         }
-        if (modalCard) modalCard.classList.add('is-submitted');
-        if (successState) successState.setAttribute('aria-hidden', 'false');
+        if (!selectedState || !selectedDistrict) {
+          showFormError('Please select both your clinic state and district.');
+          return;
+        }
+        if (!selectedSpecialty) {
+          showFormError('Please select your clinic specialty.');
+          return;
+        }
+        if (selectedSpecialty === 'other' && (!otherSpecialty || otherSpecialty.length < 2 || otherSpecialty.length > 120)) {
+          showFormError('Please specify your clinic specialty (at least 2 characters).');
+          return;
+        }
+        if (!isValidContactInfo(contactInfo)) {
+          showFormError('Please enter a valid phone number or work email address.');
+          return;
+        }
+
+        const activeSeq = modalSessionSeq;
+        isSubmitting = true;
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Submitting Request...';
+        }
+
+        try {
+          await submitClinicWalkthroughRequest({
+            clinic_name: clinicName,
+            state: selectedState,
+            district: selectedDistrict,
+            specialty: selectedSpecialty,
+            other_specialty: otherSpecialty,
+            languages: selectedLanguages,
+            contact_info: contactInfo,
+            source_page: 'bruvoflow_landing'
+          });
+
+          if (activeSeq !== modalSessionSeq || !modal.classList.contains('is-open')) {
+            return;
+          }
+
+          const locationText = selectedDistrict && selectedState ? ` (${selectedDistrict}, ${selectedState})` : '';
+          if (successDesc) {
+            successDesc.textContent = `Thank you! Our Bruvo Labs team will reach out shortly for ${clinicName}${locationText}.`;
+          }
+          if (modalCard) modalCard.classList.add('is-submitted');
+          if (successState) successState.setAttribute('aria-hidden', 'false');
+        } catch (err) {
+          console.error('Supabase walkthrough submission failed:', err);
+          if (activeSeq === modalSessionSeq) {
+            showFormError('Could not save your request right now. Please check your connection and try again.');
+          }
+        } finally {
+          isSubmitting = false;
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = defaultSubmitLabel;
+          }
+        }
       });
     }
   }
